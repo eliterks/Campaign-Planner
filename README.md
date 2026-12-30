@@ -35,31 +35,36 @@ The **Assistant** page runs the same flow from a sentence, with a Confirm button
 
 ## Deploy (Vercel and Neon)
 
-1. Create a Postgres database on [Neon](https://neon.tech) and copy its connection string.
+1. Create a Postgres database on [Neon](https://neon.tech) (or link with `neon init` + `neon deploy`) and copy its connection string.
 2. Import the repository in Vercel.
-3. Set `DATABASE_URL` and `SESSION_SECRET` (for example from `openssl rand -hex 32`). `ANTHROPIC_API_KEY` is optional.
-4. Deploy. Tables and demo accounts are created on the first request.
+3. Set `DATABASE_URL` and `SESSION_SECRET` (for example from `openssl rand -hex 32`).
+4. Optional variables: `NEON_REALTIME_URL` and `NEON_REALTIME_SECRET` enable live updates on `/activity`; `GEMINI_API_KEY` (or `ANTHROPIC_API_KEY`) enables LLM copy drafting.
+5. Deploy. Tables and demo accounts are created on the first request.
 
 ## Architecture
 
 ```
 Browser ── pages (server components) ─────────────┐
+   │  └──── Neon Realtime WS (/activity) ─────────┼── Neon Realtime (optional)
    │                                              │
    └── fetch ── /api routes ── http/handler ── services ── db ── Postgres (Neon)
                                401, 403, origin,    │            └ PGlite (local, tests)
                                validation           ├── domain      pure rules, no I/O
+                                                    ├── realtime    sealed live queries
                                                     └── generation  TextGenerator
                                                                       ├ template (offline)
-                                                                      └ LLM, falls back to template
+                                                                      └ Gemini / Anthropic, falls back to template
 ```
 
 | Folder | What is in it |
 | --- | --- |
 | `src/domain` | Channel limits, checks, recommendations, launch gate. Plain functions, shared with the browser for instant feedback |
 | `src/services` | Every read and change, with role checks, transactions and audit entries |
+| `src/realtime` | Server-sealed Neon Realtime live query for the `audit_log` activity feed |
+| `src/generation` | `TextGenerator` interface with offline template, Gemini, and Anthropic implementations |
 | `src/http` | The wrapper every API route uses |
 | `src/app`, `src/components` | Pages, API routes and UI |
-| `tests` | Rules, gates, role access, audit, generation, registration |
+| `tests` | Rules, gates, role access, audit, generation (template + Gemini), registration, Neon Postgres, and Neon Realtime |
 
 ## Data model
 
@@ -79,7 +84,8 @@ Browser ── pages (server components) ─────────────
 - **Approval belongs to a version.** An asset is approved only while `approved_version = version`, so any edit or regeneration removes approval without extra code to forget.
 - **No approving or launching unseen text.** Requests carry the version the user was looking at, and launch carries all of them. A stale tab gets a 409.
 - **Rules for recommendations, not a model.** Every number and reason can be explained and tested. The LLM only writes copy.
-- **One interface for copy.** The template and LLM generators are interchangeable. A slow (15 s), failed or malformed LLM reply falls back to the template, and LLM text goes through the same checks as typed text.
+- **One interface for copy.** The template, Gemini, and Anthropic generators are interchangeable. A slow (15 s), failed or malformed LLM reply falls back to the template, and LLM text goes through the same checks as typed text.
+- **Live activity with graceful fallback.** `/activity` seals an `audit_log` query on the server via Neon Realtime and streams new events to the browser when configured, falling back to static SSR when running offline.
 - **SQL without an ORM.** Seven tables did not justify one. The same SQL runs on Postgres and on PGlite, so local setup needs no server.
 - **A small session cookie instead of an auth library.** Two roles and seeded accounts: signed HttpOnly cookie, scrypt passwords, role read from the database on each request.
 
