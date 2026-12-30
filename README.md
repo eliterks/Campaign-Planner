@@ -124,4 +124,4 @@ The two sourced figures are lead-generation benchmarks used here as a stand-in f
 
 ## How I used AI tools
 
-I used Claude (Anthropic) to research and plan the project and to write the code, tests and this README.
+I used Claude for helping me in the plan & verifying frontend and backend code, and building tests.
