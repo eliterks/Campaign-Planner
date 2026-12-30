@@ -2,6 +2,8 @@
 
 A marketer describes an event and gets a channel plan, drafts, checks and a (simulated) launch with a public registration page. Built for Connected University, a fictional institution.
 
+**Live prototype:** https://campus-planner-edmo.vercel.app/
+
 ## Run it
 
 Needs Node 22.12 or newer. No database server and no API key.
